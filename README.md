@@ -114,6 +114,10 @@ the 10-minute / 6-run volunteer script, and how to read the numbers. Short versi
   <img src="docs/screenshots/dashboard-accuracy.png" width="80%" alt="Accuracy tab: Method 2 login-correlated and Method 4 volunteer panel rates" />
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/panel.png" width="70%" alt="The /panel page: the volunteer sees what the system decided and labels their machine" />
+</p>
+
 Volunteer findings land as GitHub issues via the **Volunteer test report** template.
 
 ## Running it (details)
