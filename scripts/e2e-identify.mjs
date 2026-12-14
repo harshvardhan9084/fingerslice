@@ -133,6 +133,14 @@ async function main() {
   assert(resolveRes.status === 200, "F4 resolve->merge 200", JSON.stringify(resolved));
   assert(resolved.deviceId === D1, "F5 merged into top-scoring candidate");
 
+  // Regression guard: the queue GET must hit the live DB, not a build-time
+  // static snapshot (a zero-argument GET is otherwise prerendered as static
+  // under cacheComponents — /api/stats had the same bug).
+  const queue = await fetch(`${BASE}/api/ambiguous`).then((r) => r.json());
+  const resolvedCase = (queue.cases ?? []).find((c) => c.id === f.json.ambiguousCaseId);
+  assert(Boolean(resolvedCase), "F6 GET /api/ambiguous serves live data", "resolved case missing from queue");
+  assert(resolvedCase?.status === "merged", "F7 queue reflects the resolution", JSON.stringify(resolvedCase?.status));
+
   console.log("G. genuinely different device -> new");
   const g = await identify({
     vector: makeVector({
