@@ -6,7 +6,8 @@
  */
 
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
-import { PrismaClient } from "@/generated/prisma/client";
+// Relative (not "@/generated/...") so plain tsx scripts (npm run prune) resolve it too.
+import { PrismaClient } from "../generated/prisma/client";
 
 const globalForPrisma = globalThis as unknown as { prisma?: InstanceType<typeof PrismaClient> };
 

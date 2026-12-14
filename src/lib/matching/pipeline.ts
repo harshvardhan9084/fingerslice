@@ -26,6 +26,7 @@ import {
   timezonePenalty,
 } from "./similarity";
 import { BUCKETING, THRESHOLDS } from "./weights";
+import { maybePrune } from "../retention";
 /** Pick a PrismaClient type without importing the client at module scope of the pipeline (kept DI-friendly for tests). */
 type DB = PrismaClient;
 
@@ -169,6 +170,10 @@ export async function identify(
   vector: SignalVector,
   ctx: IdentifyContext,
 ): Promise<IdentifyOutcome> {
+  // Retention enforcement (TRD Section 8): at most one hourly fire-and-forget
+  // sweep of expired visits/cases/devices. Never blocks or fails the request.
+  maybePrune();
+
   const { devices, bucketKey } = await findCandidateDevices(db, vector, ctx);
   const scored = devices
     .map((d) => scoreCandidate(vector, d, ctx))
