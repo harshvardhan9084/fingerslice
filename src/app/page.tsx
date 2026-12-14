@@ -34,9 +34,12 @@ export default function Home() {
             ✂
           </span>
           <span className="text-lg font-bold tracking-tight">fingerslice</span>
-          <span className="badge badge-muted ml-1">v0.1 · Phase 0-3</span>
+          <span className="badge badge-muted ml-1">v0.2 · Phases 0-3 + 5 + 7</span>
         </div>
         <nav className="flex items-center gap-4 text-sm text-slate-400">
+          <Link href="/panel" className="hover:text-slate-200">
+            Volunteer panel
+          </Link>
           <Link href="/dashboard" className="hover:text-slate-200">
             Dashboard
           </Link>

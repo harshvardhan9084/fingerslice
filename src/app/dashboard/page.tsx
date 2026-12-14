@@ -207,6 +207,23 @@ export default function DashboardPage() {
         </section>
       )}
 
+      {stats && stats.totalVisits === 0 && (
+        <section className="card mt-6 border-emerald-900/50 bg-emerald-950/20 p-5">
+          <h2 className="font-semibold">Make the dashboard come alive</h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-300">
+            This database is empty. Run{" "}
+            <code className="mono rounded bg-slate-900 px-1.5 py-0.5 text-emerald-300">npm run demo</code>{" "}
+            in a second terminal — it replays a realistic multi-device story (repeat visits,
+            cross-browser returns, an absorbed screen change, one grey-zone case, login links and
+            volunteer panel reports) through the real pipeline. Or open the{" "}
+            <Link href="/" className="text-emerald-400 hover:underline">
+              live demo
+            </Link>{" "}
+            and run identification in this very browser.
+          </p>
+        </section>
+      )}
+
       <nav className="mt-8 flex gap-1 border-b border-slate-800">
         {(
           [
@@ -337,7 +354,7 @@ export default function DashboardPage() {
             </thead>
             <tbody>
               {devices.length === 0 && (
-                <tr><td colSpan={8} className="text-slate-500">No devices yet — run the demo first.</td></tr>
+                <tr><td colSpan={8} className="text-slate-500">No devices yet — run <span className="mono">npm run demo</span>, or visit the <Link href="/" className="text-emerald-400 hover:underline">live demo</Link>.</td></tr>
               )}
               {devices.map((d) => (
                 <tr key={d.id}>
@@ -387,7 +404,7 @@ export default function DashboardPage() {
             </thead>
             <tbody>
               {visits.length === 0 && (
-                <tr><td colSpan={7} className="text-slate-500">No visits yet.</td></tr>
+                <tr><td colSpan={7} className="text-slate-500">No visits yet — run <span className="mono">npm run demo</span> or identify yourself on the <Link href="/" className="text-emerald-400 hover:underline">landing page</Link>.</td></tr>
               )}
               {visits.map((v) => (
                 <tr key={v.id}>

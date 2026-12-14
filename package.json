@@ -7,6 +7,8 @@
     "start": "next start",
     "lint": "eslint",
     "db:push": "prisma db push",
+    "setup": "prisma db push && prisma generate",
+    "demo": "node scripts/demo-traffic.mjs",
     "db:reset": "node -e \"const db=require('better-sqlite3')('prisma/dev.db'); db.exec('DELETE FROM Visit; DELETE FROM AmbiguousCase; DELETE FROM Device; DELETE FROM UserLink; DELETE FROM PanelReport;'); console.log('reset')\"",
     "test:unit": "node --import tsx --test src/lib/matching/similarity.test.ts src/lib/normalize-vector.test.ts src/lib/ua.test.ts src/lib/request-context.test.ts src/lib/accuracy.test.ts",
     "test:e2e": "node scripts/e2e-identify.mjs",

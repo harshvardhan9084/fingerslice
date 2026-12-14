@@ -66,12 +66,64 @@ Browser (SDK)                      Server
 Noise detection is built in: canvas and audio are rendered twice; disagreement flags a
 privacy-hardened browser and excludes the signal (treated as information, not as a mismatch).
 
-## Running it
+## Try it in 2 minutes
+
+```bash
+git clone https://github.com/harshvardhan9084/fingerslice && cd fingerslice
+npm install
+npm run setup        # creates prisma/dev.db + generates the Prisma client
+npm run dev          # terminal 1 — http://localhost:3000
+npm run demo         # terminal 2 — seeds a realistic multi-device story through the REAL pipeline
+```
+
+The demo replays six machines: repeat visits, a cross-browser return, an absorbed screen
+change, one grey-zone case, two login links and four volunteer panel reports. Then:
+
+- **`/`** — run identification in your own browser and watch the per-signal breakdown
+- **`/dashboard`** — the seeded devices, visit log, ambiguous queue and accuracy loop
+
+<p>
+  <img src="docs/screenshots/live-demo.png" width="49%" alt="Live demo: matched decision with the full per-signal breakdown" />
+  <img src="docs/screenshots/dashboard-devices.png" width="49%" alt="Dashboard: devices, stats and the ambiguous queue" />
+</p>
+
+You don't need the demo script — open the landing page and click **Run identification**;
+your own machine becomes device #1. But the demo makes the dashboard meaningful instantly,
+on a clean database (`npm run db:reset` wipes it).
+
+| Screen | What it shows |
+| --- | --- |
+| `/` live demo | decision + score + per-signal contribution, with incognito / other-browser / other-device toggles |
+| `/dashboard` | devices, raw visit log, ambiguous queue with merge/new resolution, accuracy loop |
+| `/panel` | the volunteer page — label your machine under a scenario (see below) |
+
+## Getting it tested by volunteers
+
+The accuracy target (≥ 85% correct re-identification, TRD §9) can only be measured against
+real machines. **[docs/VOLUNTEER-TESTING.md](docs/VOLUNTEER-TESTING.md)** is the full
+playbook: how to expose the server (LAN or a one-line tunnel), a copy-paste invite message,
+the 10-minute / 6-run volunteer script, and how to read the numbers. Short version:
+
+1. Run the server and share `http://<your-url>/panel`
+2. Each volunteer repeats the page under 4 scenarios (normal, incognito, second browser,
+   cleared storage) with one stable machine label
+3. The dashboard's **Accuracy** tab turns those reports into the panel match rate — and
+   every report becomes a labeled pair in `/api/export/pairs` for the ML layer
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-accuracy.png" width="80%" alt="Accuracy tab: Method 2 login-correlated and Method 4 volunteer panel rates" />
+</p>
+
+Volunteer findings land as GitHub issues via the **Volunteer test report** template.
+
+## Running it (details)
 
 ```bash
 npm install
-npx prisma db push        # creates prisma/dev.db (SQLite) + generates client
-npm run dev               # http://localhost:3000
+npm run setup            # = prisma db push + prisma generate (SQLite at prisma/dev.db)
+npm run dev              # http://localhost:3000
+npm run demo             # optional: seed realistic traffic through the real pipeline
+npm run db:reset         # wipe visits/devices/cases (keeps the schema)
 ```
 
 - `/` — landing page with a **live demo**: run identification in your own browser, see the
@@ -79,6 +131,7 @@ npm run dev               # http://localhost:3000
   the decision change.
 - `/dashboard` — stats (match rate, ambiguous rate = Section 9 health metrics), device list,
   raw visit log, ambiguous queue with merge/new resolution actions.
+- `/panel` — the volunteer page used to measure accuracy (see the section above).
 
 Environment: set `FINGERSLICE_IP_SALT` in production to a stable random value (IP hashing salt).
 
@@ -168,7 +221,11 @@ src/app/api/                  route handlers (identify, devices, visits, ambiguo
                               link, accuracy, panel, export)
 src/app/                      landing + live demo; /dashboard operator UI; /panel volunteers
 scripts/e2e-identify.mjs      behavioral suite against the real pipeline (sections A–J)
+scripts/demo-traffic.mjs      seeds a realistic multi-device story through the pipeline (npm run demo)
 scripts/prune-retention.ts    standalone retention sweep (npm run prune)
+docs/VOLUNTEER-TESTING.md     the volunteer testing playbook (recruit → run → read results)
+docs/PRIVACY.md               data-handling stance (what is stored, what is never stored)
+docs/screenshots/             UI screenshots used in this README
 ```
 
 ## Contributing
