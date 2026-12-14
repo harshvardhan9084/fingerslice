@@ -1,0 +1,27 @@
+# fingerslice — one-command public demo on any host with Docker.
+#
+#   FINGERSLICE_IP_SALT=$(openssl rand -hex 32) docker compose up -d --build
+#
+# Visitor data persists in the named volume `fingerslice-data` (the SQLite
+# file at /data/fingerslice.db inside the container). Back it up by copying
+# the file out:
+#   docker run --rm -v fingerslice-data:/data -v "$PWD":/backup alpine \
+#     cp /data/fingerslice.db /backup/
+
+services:
+  fingerslice:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # REQUIRED in production: salt for the IP-subnet hash. Generate once and
+      # keep it stable — changing it invalidates existing IP hashes.
+      - FINGERSLICE_IP_SALT=${FINGERSLICE_IP_SALT:-}
+      # Override the retention window if you want (default 396 days ≈ 13 months).
+      # - FINGERSLICE_RETENTION_DAYS=396
+    volumes:
+      - fingerslice-data:/data
+    restart: unless-stopped
+
+volumes:
+  fingerslice-data:

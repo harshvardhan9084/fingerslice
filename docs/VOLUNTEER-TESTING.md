@@ -31,6 +31,10 @@ npx cloudflared tunnel --url http://localhost:3000
 
 This prints a public `https://…trycloudflare.com` URL — share `<that-url>/panel`.
 
+> Both options above run on your machine, so the visitor data stays in your local
+> `prisma/dev.db`. For an always-on public deployment (Docker on a VPS with a persistent
+> volume, HTTPS, backups), see **[DEPLOY.md](DEPLOY.md)**.
+
 > The demo traffic script (`npm run demo`) is optional before a round: it makes the
 > dashboard look alive for screenshots, but panel accuracy should be measured on a clean
 > database. `npm run db:reset` wipes everything if you want a fresh start.

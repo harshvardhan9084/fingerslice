@@ -120,6 +120,22 @@ the 10-minute / 6-run volunteer script, and how to read the numbers. Short versi
 
 Volunteer findings land as GitHub issues via the **Volunteer test report** template.
 
+## Deploy it yourself (public demo)
+
+fingerslice is self-hosted: **you run the server, you own the visitor data.** All data —
+devices, raw visit vectors, ambiguous cases, volunteer reports — lives in **one SQLite
+file** (`FINGERSLICE_DB_PATH`, default `prisma/dev.db`), which makes backup = copy the
+file and wipe = delete it. Three ways to put it where volunteers can reach it:
+
+| Path | Effort | Good for |
+| --- | --- | --- |
+| Laptop + tunnel (`cloudflared`) | 5 min, no accounts | a testing round this week |
+| **Docker on a VPS / Fly.io / Railway** (`docker compose up -d --build`, volume at `/data`) | ~30 min once | the always-on public demo |
+| Serverless (Vercel) | not yet | needs a hosted-DB adapter — see DEPLOY.md |
+
+Full walkthrough (HTTPS, backups, env vars, updating, where the data lives):
+**[docs/DEPLOY.md](docs/DEPLOY.md)**.
+
 ## Running it (details)
 
 ```bash
@@ -137,7 +153,11 @@ npm run db:reset         # wipe visits/devices/cases (keeps the schema)
   raw visit log, ambiguous queue with merge/new resolution actions.
 - `/panel` — the volunteer page used to measure accuracy (see the section above).
 
-Environment: set `FINGERSLICE_IP_SALT` in production to a stable random value (IP hashing salt).
+Environment:
+
+- `FINGERSLICE_IP_SALT` — set in production to a stable random value (salt for the IP-subnet hash).
+- `FINGERSLICE_DB_PATH` — move the SQLite file anywhere (absolute or relative); read by the app, `prisma db push` and `npm run db:reset`. This is where all visitor data lives.
+- `FINGERSLICE_RETENTION_DAYS` — retention window override (default 396 ≈ 13 months).
 
 ## API
 
@@ -227,6 +247,8 @@ src/app/                      landing + live demo; /dashboard operator UI; /pane
 scripts/e2e-identify.mjs      behavioral suite against the real pipeline (sections A–J)
 scripts/demo-traffic.mjs      seeds a realistic multi-device story through the pipeline (npm run demo)
 scripts/prune-retention.ts    standalone retention sweep (npm run prune)
+Dockerfile + docker-compose.yml  production image; data volume at /data (see DEPLOY.md)
+docs/DEPLOY.md                deploy paths (tunnel / Docker VPS / serverless notes) + where the data lives
 docs/VOLUNTEER-TESTING.md     the volunteer testing playbook (recruit → run → read results)
 docs/PRIVACY.md               data-handling stance (what is stored, what is never stored)
 docs/screenshots/             UI screenshots used in this README

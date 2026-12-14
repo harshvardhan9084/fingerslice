@@ -1,0 +1,14 @@
+# Keep the build context small and never bake local state into the image.
+node_modules
+.next
+src/generated
+prisma/dev.db
+prisma/dev.db-journal
+cache
+.github
+scripts/e2e-identify.mjs
+tsconfig.tsbuildinfo
+.git
+Dockerfile
+.dockerignore
+docker-compose.yml
