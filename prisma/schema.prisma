@@ -46,6 +46,7 @@ model Device {
   lastSeen      DateTime @default(now())
   visitCount    Int      @default(1)
   visits        Visit[]
+  links         UserLink[]
 }
 
 /// Raw per-visit signal vector + the heuristic's own decision, stored
@@ -80,4 +81,47 @@ model AmbiguousCase {
   note            String?
   resolvedAt      DateTime?
   createdAt       DateTime  @default(now())
+}
+
+/// TRD §9 Method 2 / §10 Phase 5 — login-correlated ground truth.
+///
+/// One row per login event: user U was on device D at time T. When the same
+/// user later logs in from another browser or after clearing storage, the
+/// system should attribute that login to the SAME device record; the share
+/// of links that do is the login-correlated accuracy metric, computed over a
+/// rolling window by /api/accuracy. Also a labeled-pair source for §11.
+model UserLink {
+  id        String   @id @default(cuid())
+  userId    String
+  deviceId  String
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  visitId   String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([deviceId])
+}
+
+/// TRD §9 Method 4 — volunteer device panel (the primary accuracy method
+/// until real logged-in traffic exists). A volunteer visits /panel under a
+/// scenario (normal, incognito, second browser, cleared storage), states
+/// which of their machines this is, and the system stores its own
+/// attribution of that same visit next to the self-report. Grouping
+/// reports by machineLabel yields the panel match rate: the share of later
+/// reports from the same machine that land on the machine's first device.
+model PanelReport {
+  id            String   @id @default(cuid())
+  visitId       String
+  deviceId      String?
+  volunteerCode String?
+  machineLabel  String
+  scenario      String // normal | incognito | second-browser | cleared-storage
+  deviceClass   String // laptop | desktop | phone | tablet
+  osFamily      String
+  browserFamily String
+  notes         String?
+  createdAt     DateTime @default(now())
+
+  @@index([machineLabel])
+  @@index([volunteerCode])
 }

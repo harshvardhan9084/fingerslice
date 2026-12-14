@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Operator dashboard: health stats, device list, raw visit log, and the
+ * Operator dashboard: health stats, device list, raw visit log, the
  * ambiguous queue with manual resolution — the resolution actions are the
- * labeled-data generation step (TRD Section 11), so they sit first-class.
+ * labeled-data generation step (TRD Section 11), so they sit first-class —
+ * and the accuracy loop (TRD Section 9 Methods 2 and 4).
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -56,7 +57,39 @@ interface AmbiguousRow {
   resolvedAt: string | null;
 }
 
-type Tab = "devices" | "visits" | "ambiguous";
+interface Accuracy {
+  windowDays: number;
+  loginCorrelated: {
+    groups: number;
+    events: number;
+    correct: number;
+    rate: number | null;
+    caveat: string;
+  };
+  panel: {
+    groups: number;
+    events: number;
+    correct: number;
+    rate: number | null;
+    machines: number;
+    reports: number;
+  };
+}
+
+interface PanelReportRow {
+  id: string;
+  visitId: string;
+  deviceId: string | null;
+  volunteerCode: string | null;
+  machineLabel: string;
+  scenario: string;
+  deviceClass: string;
+  osFamily: string;
+  browserFamily: string;
+  createdAt: string;
+}
+
+type Tab = "devices" | "visits" | "ambiguous" | "accuracy";
 
 export default function DashboardPage() {
   const [tab, setTab] = useState<Tab>("devices");
@@ -64,21 +97,27 @@ export default function DashboardPage() {
   const [devices, setDevices] = useState<DeviceRow[]>([]);
   const [visits, setVisits] = useState<VisitRow[]>([]);
   const [ambiguous, setAmbiguous] = useState<AmbiguousRow[]>([]);
+  const [accuracy, setAccuracy] = useState<Accuracy | null>(null);
+  const [panelReports, setPanelReports] = useState<PanelReportRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const [s, d, v, a] = await Promise.all([
+      const [s, d, v, a, acc, pr] = await Promise.all([
         fetch("/api/stats").then((r) => r.json()),
         fetch("/api/devices").then((r) => r.json()),
         fetch("/api/visits").then((r) => r.json()),
         fetch("/api/ambiguous").then((r) => r.json()),
+        fetch("/api/accuracy").then((r) => r.json()),
+        fetch("/api/panel/reports").then((r) => r.json()),
       ]);
       setStats(s as Stats);
       setDevices((d as { devices: DeviceRow[] }).devices);
       setVisits((v as { visits: VisitRow[] }).visits);
       setAmbiguous((a as { cases: AmbiguousRow[] }).cases);
+      setAccuracy(acc as Accuracy);
+      setPanelReports((pr as { reports: PanelReportRow[] }).reports);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -174,6 +213,7 @@ export default function DashboardPage() {
             ["devices", `Devices (${devices.length})`],
             ["visits", `Visits (${visits.length})`],
             ["ambiguous", `Ambiguous queue (${ambiguous.filter((c) => c.status === "open").length})`],
+            ["accuracy", "Accuracy"],
           ] as Array<[Tab, string]>
         ).map(([key, label]) => (
           <button
@@ -189,6 +229,96 @@ export default function DashboardPage() {
           </button>
         ))}
       </nav>
+
+      {tab === "accuracy" && accuracy && (
+        <section className="mt-5 space-y-5">
+          <p className="text-sm text-slate-400">
+            The TRD Section 9 measurement loop. Method 2 (login-correlated) becomes meaningful
+            once real users log in from more than one browser; Method 4 (volunteer panel) is the
+            primary accuracy number until then — recruit volunteers to the{" "}
+            <Link href="/panel" className="text-emerald-400 hover:underline">
+              /panel page
+            </Link>
+            , and each repeat visit with the same machine label becomes a judged event. Export the
+            labeled pairs for ML training at{" "}
+            <a className="text-emerald-400 hover:underline" href="/api/export/pairs">
+              /api/export/pairs
+            </a>
+            .
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="card p-5">
+              <p className="text-xs text-slate-500">
+                Method 2 · login-correlated ({accuracy.windowDays}-day window)
+              </p>
+              <p className="mt-1 text-2xl font-bold text-emerald-400">
+                {accuracy.loginCorrelated.rate != null
+                  ? `${(accuracy.loginCorrelated.rate * 100).toFixed(1)}%`
+                  : "—"}
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                {accuracy.loginCorrelated.correct}/{accuracy.loginCorrelated.events} repeat logins
+                on the anchor device · {accuracy.loginCorrelated.groups} users with repeat logins
+              </p>
+              <p className="mt-2 text-xs text-slate-500">{accuracy.loginCorrelated.caveat}</p>
+            </div>
+            <div className="card p-5">
+              <p className="text-xs text-slate-500">
+                Method 4 · volunteer panel ({accuracy.windowDays}-day window)
+              </p>
+              <p className="mt-1 text-2xl font-bold text-emerald-400">
+                {accuracy.panel.rate != null ? `${(accuracy.panel.rate * 100).toFixed(1)}%` : "—"}
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                {accuracy.panel.correct}/{accuracy.panel.events} repeat reports on the anchor
+                device · {accuracy.panel.groups} machines with repeat reports ·{" "}
+                {accuracy.panel.reports} reports total
+              </p>
+              <p className="mt-2 text-xs text-slate-500">
+                TRD target: ≥ 85%. A rate below target means weights need retuning against the
+                labeled pairs.
+              </p>
+            </div>
+          </div>
+          <div className="card overflow-x-auto p-2">
+            <table className="fs-table">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Machine label</th>
+                  <th>Volunteer</th>
+                  <th>Scenario</th>
+                  <th>Class</th>
+                  <th>OS</th>
+                  <th>Browser</th>
+                  <th>System device</th>
+                </tr>
+              </thead>
+              <tbody>
+                {panelReports.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="text-slate-500">
+                      No panel reports yet — share the /panel page with volunteers.
+                    </td>
+                  </tr>
+                )}
+                {panelReports.map((r) => (
+                  <tr key={r.id}>
+                    <td className="text-slate-400">{when(r.createdAt)}</td>
+                    <td className="mono">{r.machineLabel}</td>
+                    <td>{r.volunteerCode ?? "—"}</td>
+                    <td>{r.scenario}</td>
+                    <td>{r.deviceClass}</td>
+                    <td>{r.osFamily}</td>
+                    <td>{r.browserFamily}</td>
+                    <td className="mono">{shortId(r.deviceId)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {tab === "devices" && (
         <section className="card mt-5 overflow-x-auto p-2">

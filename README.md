@@ -9,7 +9,10 @@ switching, using **weighted similarity scoring** instead of one brittle hash.
 
 Built to the architecture specified in the companion PRD/TRD: this repo implements **Phases 0–3**
 (storage baseline, signal collection, candidate bucketing, weighted scoring with a three-way
-threshold) plus the ambiguous-queue tooling that makes the system ML-ready (Phase 7 data asset).
+threshold), the **Phase 5 measurement loop** (login-correlated validation + the volunteer
+device panel with a live accuracy endpoint), and the **Phase 7 data asset** (raw vectors plus
+labeled-pair export) that makes the system ML-ready without a rewrite. Phase 4 (TLS/JA3) is an
+explicit, documented deferral.
 
 ## How it works
 
@@ -90,6 +93,30 @@ Environment: set `FINGERSLICE_IP_SALT` in production to a stable random value (I
 | `/api/ambiguous` | GET | grey-zone queue (open first) |
 | `/api/ambiguous/[id]/resolve` | POST | `{ action: "merge" \| "new", deviceId? }` |
 | `/api/stats` | GET | match rate, ambiguous rate, counts |
+| `/api/link` | POST | TRD §9 Method 2: `{ userId, visitId? }` (or `{ userId, deviceId }`) → login ground truth |
+| `/api/accuracy` | GET | rolling-window accuracy: Method 2 login-correlated + Method 4 panel rates |
+| `/api/panel/report` | POST | TRD §9 Method 4: volunteer self-report linked to the visit's attribution |
+| `/api/panel/reports` | GET | recent volunteer reports (dashboard) |
+| `/api/export/pairs` | GET | JSONL labeled `(vectorA, vectorB, sameDevice)` pairs for the ML layer (TRD §11) |
+
+## Measuring accuracy (TRD Section 9)
+
+There is no ground truth for anonymous traffic, so the system builds it:
+
+- **Method 4 — volunteer panel (primary today).** Share the `/panel` page: a volunteer opens
+  it under a scenario (normal, incognito, second browser, cleared storage) and declares which
+  of their machines this is. Repeat visits with the same machine label become judged events;
+  the share that land on the machine's first device record is the panel match rate (TRD target
+  ≥ 85%). The dashboard's Accuracy tab tracks it live.
+- **Method 2 — login-correlated (preferred once real users exist).** Call `POST /api/link`
+  with the authenticated user id at login time. Every repeat login from another browser or
+  cleared storage should resolve to the user's first-linked device; `/api/accuracy` measures
+  the share that do, over a rolling window, and the dashboard charts it.
+- **Method 3 — ambiguous rate** (`/api/stats`) stays the cheap continuous health signal.
+
+All three feed **`/api/export/pairs`** — JSONL `(vectorA, vectorB, sameDevice)` pairs with
+raw unmerged signal vectors, which is exactly the labeled dataset the TRD Section 11 says a
+future ML matcher needs. `docs/PRIVACY.md` documents the data-handling stance.
 
 ## Privacy notes (not legal advice)
 
@@ -105,38 +132,42 @@ Environment: set `FINGERSLICE_IP_SALT` in production to a stable random value (I
 
 ## Testing
 
-**Unit tests** (`npm run test:unit`, 39 assertions, `node:test` + tsx, no browser needed):
+**Unit tests** (`npm run test:unit`, 47 assertions, `node:test` + tsx, no browser needed):
 per-signal similarity functions (partial credit, conditional skips, Jaccard fonts, penalty
 multipliers, score normalization), the untrusted-vector normalizer (type coercion, length
-caps, unknown-key dropping), the UA family parser, and the salted IP-subnet hashing rules.
+caps, unknown-key dropping), the UA family parser, the salted IP-subnet hashing rules, and
+the accuracy consolidation computation shared by Methods 2 and 4.
 
 **End-to-end behavioral suite** (`npm run build && npm run start`, then `npm run test:e2e`):
-drives the real `/api/identify` pipeline with 31 assertions — same-device re-identification,
-cookie vs signal-only matching, cross-browser conditional scoring, drift absorption,
-grey-zone queuing + resolution, timezone penalty, noise flags, deletion, and malformed-input
-handling.
+drives the real `/api/identify` pipeline — same-device re-identification, cookie vs signal-only
+matching, cross-browser conditional scoring, drift absorption, grey-zone queuing + resolution,
+timezone penalty, noise flags, deletion, malformed-input handling, plus login-correlated
+validation, the volunteer panel, and the labeled-pair export.
 
 ## What's next (per the PRD roadmap)
 
 - **Phase 4** — server-side TLS/JA3 + true-IP capture via a reverse proxy layer (deferred on
   purpose; documented trade-off).
-- **Phase 5–6** — measurement loop: login-correlated validation (Method 2) replaces the
-  ambiguous-rate guardrail (Method 3) once real users exist; retune weights against it.
-- **Phase 7** — the ambiguous queue + visit log are already accumulating labeled training data.
+- **Phase 6** — the measurement loop is live (Method 2 + Method 4 + `/api/export/pairs`);
+  what remains is iterative: tune weights against real volunteer-panel and login data until
+  the panel rate holds ≥ 85% over a rolling 30-day window.
 - **Packaging** — extract `src/sdk/` into a publishable `@fingerslice/sdk` package.
 
 ## Repo layout
 
 ```
 prisma/schema.prisma          Device (canonical) / Visit (raw) / AmbiguousCase (grey zone)
+                              UserLink (login ground truth) / PanelReport (volunteer reports)
 src/lib/matching/weights.ts   the tunable table: weights, penalties, thresholds, bucketing
 src/lib/matching/similarity.ts per-signal similarity functions
 src/lib/matching/pipeline.ts  bucketing + scoring + threshold + drift persistence
+src/lib/accuracy.ts           TRD §9 consolidation metric (Methods 2 + 4)
 src/lib/retention.ts          data-retention enforcement (TRD §8): hourly sweep + prune CLI
 src/sdk/                      browser collectors (canvas, webgl, audio, fonts, environment)
-src/app/api/                  route handlers (identify, devices, visits, ambiguous, stats)
-src/app/                      landing + live demo; /dashboard operator UI
-scripts/e2e-identify.mjs      31-assertion behavioral suite against the real pipeline
+src/app/api/                  route handlers (identify, devices, visits, ambiguous, stats,
+                              link, accuracy, panel, export)
+src/app/                      landing + live demo; /dashboard operator UI; /panel volunteers
+scripts/e2e-identify.mjs      behavioral suite against the real pipeline (sections A–J)
 scripts/prune-retention.ts    standalone retention sweep (npm run prune)
 ```
 

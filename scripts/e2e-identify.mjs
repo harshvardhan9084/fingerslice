@@ -184,6 +184,174 @@ async function main() {
   const bad = await fetch(`${BASE}/api/identify`, { method: "POST", body: "not json" });
   assert(bad.status === 400, "H6 malformed body -> 400");
 
+  // Sections I and J are self-contained: they create their own machines
+  // with fresh vectors, because sections E (drift) and F (manual merge)
+  // legitimately mutate D1's canonical vector along the way.
+  const aliceDesktop = () =>
+    makeVector({
+      webgl: { vendor: "Google Inc. (AMD)", renderer: "ANGLE (AMD, AMD Radeon Pro 5500M Direct3D11 vs_5_0 ps_5_0, D3D11)", paramsHash: "ph_alice11" },
+      hardware: { concurrency: 12, deviceMemory: 16 },
+      screen: { width: 1680, height: 1050, depth: 24, pixelRatio: 1 },
+      fonts: ["Arial", "Georgia", "Segoe UI", "Tahoma", "Verdana"],
+    });
+
+  console.log("I. login-correlated validation (TRD Section 9 Method 2)");
+  const ia = await identify({ vector: aliceDesktop() });
+  assert(ia.json.decision === "new", "I1 alice machine -> new", ia.json.decision);
+  const DA = ia.json.deviceId;
+  const cookieAlice = (ia.setCookie ?? "").split(";")[0];
+  const LINKS = `${BASE}/api/link`;
+
+  const i1res = await fetch(LINKS, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookieAlice },
+    body: JSON.stringify({ userId: "e2e-alice", visitId: ia.json.visitId }),
+  });
+  const i1 = await i1res.json();
+  assert(i1res.status === 200 && i1.created === true, "I2 link via cookie -> created", JSON.stringify(i1));
+  assert(i1.link?.deviceId === DA, "I2b linked to alice's device", JSON.stringify(i1.link));
+
+  // Re-linking the exact same (user, device, visit) is a no-op.
+  const i2res = await fetch(LINKS, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookieAlice },
+    body: JSON.stringify({ userId: "e2e-alice", visitId: ia.json.visitId }),
+  });
+  const i2 = await i2res.json();
+  assert(i2.created === false, "I3 duplicate link is idempotent", JSON.stringify(i2));
+
+  // Second login event: same machine, incognito (no cookie). The system
+  // must re-identify it — a "correct" pre-match for Method 2.
+  const i3id = await identify({ vector: aliceDesktop(), ignoreCookie: true });
+  assert(i3id.json.decision === "matched" && i3id.json.deviceId === DA,
+    "I4 incognito login resolves to same device", JSON.stringify([i3id.json.decision, i3id.json.deviceId]));
+  const i3res = await fetch(LINKS, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId: "e2e-alice", deviceId: i3id.json.deviceId, visitId: i3id.json.visitId }),
+  });
+  const i3 = await i3res.json();
+  assert(i3res.status === 200 && i3.created === true, "I5 second login event recorded", JSON.stringify(i3));
+
+  const acc1 = await fetch(`${BASE}/api/accuracy`).then((r) => r.json());
+  assert(acc1.loginCorrelated?.groups >= 1, "I6 login metric has computable groups", JSON.stringify(acc1.loginCorrelated));
+  assert(acc1.loginCorrelated?.rate === 1, "I7 alice fully consolidated -> rate 1", JSON.stringify(acc1.loginCorrelated));
+
+  // A user whose second login forks into a new device record is a MISS.
+  const carolLinux = await identify({
+    vector: makeVector({
+      webgl: { vendor: "Mesa/X.org", renderer: "ANGLE (Intel, Mesa Intel(R) UHD Graphics 630 (CFL GT2), OpenGL 4.6)", paramsHash: "ph_ccc333" },
+      hardware: { concurrency: 4, deviceMemory: null },
+      screen: { width: 2560, height: 1440, depth: 24, pixelRatio: 1 },
+      platform: "Linux x86_64",
+      languages: "en-GB",
+      fonts: ["DejaVu Sans", "Liberation Sans", "Noto Sans"],
+    }),
+    ua: "Mozilla/5.0 (X11; Linux x86_64; rv:129.0) Gecko/20100101 Firefox/129.0",
+    ignoreCookie: true,
+  });
+  assert(carolLinux.json.decision === "new", "I8 carol first machine -> new", carolLinux.json.decision);
+  const carolRyzen = await identify({
+    vector: makeVector({
+      webgl: { vendor: "Google Inc. (NVIDIA)", renderer: "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Laptop GPU Direct3D11 vs_5_0 ps_5_0, D3D11)", paramsHash: "ph_ryzen9" },
+      audio: { hash: "ah_ryzen", noise: false },
+      hardware: { concurrency: 16, deviceMemory: 32 },
+      screen: { width: 2560, height: 1440, depth: 24, pixelRatio: 1.5 },
+      fonts: ["Arial", "Segoe UI Variable", "Consolas"],
+    }),
+    ignoreCookie: true,
+  });
+  assert(carolRyzen.json.decision === "new", "I9 carol second machine -> new", carolRyzen.json.decision);
+  await fetch(LINKS, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId: "e2e-carol", deviceId: carolLinux.json.deviceId, visitId: carolLinux.json.visitId }),
+  });
+  await fetch(LINKS, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId: "e2e-carol", deviceId: carolRyzen.json.deviceId, visitId: carolRyzen.json.visitId }),
+  });
+  const acc2 = await fetch(`${BASE}/api/accuracy`).then((r) => r.json());
+  assert(acc2.loginCorrelated?.groups >= 2, "I10 two users with repeat logins", JSON.stringify(acc2.loginCorrelated));
+  // alice contributes 1/1 correct, carol 0/1 -> overall 0.5 on the fresh db.
+  assert(acc2.loginCorrelated?.rate === 0.5, "I11 forked login lowers accuracy to 0.5", JSON.stringify(acc2.loginCorrelated));
+
+  console.log("J. volunteer panel (Method 4) + ML pair export (Section 11)");
+  const thinkpad = () =>
+    makeVector({
+      webgl: { vendor: "Google Inc. (Intel)", renderer: "ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)", paramsHash: "ph_tp0042" },
+      screen: { width: 1920, height: 1080, depth: 24, pixelRatio: 2 },
+      fonts: ["Arial", "Calibri", "Cambria", "Segoe UI"],
+    });
+  const jVisit1 = await identify({ vector: thinkpad() });
+  assert(jVisit1.json.decision === "new", "J1 thinkpad first visit -> new", jVisit1.json.decision);
+  const j1res = await fetch(`${BASE}/api/panel/report`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      visitId: jVisit1.json.visitId,
+      deviceId: jVisit1.json.deviceId,
+      machineLabel: "e2e-thinkpad",
+      volunteerCode: "vol-e2e",
+      scenario: "cleared-storage",
+      deviceClass: "laptop",
+      osFamily: "Windows 11",
+      browserFamily: "Chrome 126",
+    }),
+  });
+  const j1 = await j1res.json();
+  assert(j1res.status === 200 && j1.report?.machineLabel === "e2e-thinkpad", "J2 panel report accepted", JSON.stringify(j1));
+
+  const jVisit2 = await identify({ vector: thinkpad(), ignoreCookie: true });
+  const j2res = await fetch(`${BASE}/api/panel/report`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      visitId: jVisit2.json.visitId,
+      deviceId: jVisit2.json.deviceId,
+      machineLabel: "e2e-thinkpad",
+      volunteerCode: "vol-e2e",
+      scenario: "second-browser",
+      deviceClass: "laptop",
+      osFamily: "Windows 11",
+      browserFamily: "Firefox 129",
+    }),
+  });
+  assert(j2res.status === 200, "J3 repeat report accepted");
+  assert(jVisit2.json.decision === "matched" && jVisit2.json.deviceId === jVisit1.json.deviceId,
+    "J4 repeat visit re-identified", JSON.stringify([jVisit2.json.decision, jVisit2.json.deviceId]));
+
+  const acc3 = await fetch(`${BASE}/api/accuracy`).then((r) => r.json());
+  assert(acc3.panel?.groups >= 1, "J5 panel metric computable", JSON.stringify(acc3.panel));
+  assert(acc3.panel?.rate === 1, "J6 panel rate 1 for consolidated machine", JSON.stringify(acc3.panel));
+  assert(acc3.panel?.reports >= 2, "J7 panel reports counted", JSON.stringify(acc3.panel));
+
+  const jBad = await fetch(`${BASE}/api/panel/report`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ machineLabel: "x", scenario: "nonsense", deviceClass: "laptop", osFamily: "os", browserFamily: "br" }),
+  });
+  assert(jBad.status === 400, "J8 invalid scenario rejected");
+
+  const exportRes = await fetch(`${BASE}/api/export/pairs`);
+  const exportText = await exportRes.text();
+  const lines = exportText.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  assert(exportRes.status === 200 && lines.length >= 3, "J9 pair export yields lines", String(lines.length));
+  const sources = new Set(lines.map((l) => l.source));
+  assert(sources.has("login"), "J10 login pairs exported");
+  assert(sources.has("panel"), "J11 panel pairs exported");
+  const carolPair = lines.find((l) => l.source === "login" && l.sameDevice === false);
+  assert(Boolean(carolPair), "J12 forked login exported as a negative pair");
+  const alicePair = lines.find((l) => l.source === "login" && l.sameDevice === true);
+  assert(Boolean(alicePair) && alicePair.vectors?.a && alicePair.vectors?.b, "J13 consolidated login exported with raw vectors");
+  assert(lines.every((l) => typeof l.sameDevice === "boolean"), "J14 every pair carries a boolean label");
+
+  const panelPage = await fetch(`${BASE}/panel`);
+  assert(panelPage.status === 200, "J15 /panel page renders");
+  const reportsList = await fetch(`${BASE}/api/panel/reports`).then((r) => r.json());
+  assert(reportsList.reports?.length >= 2, "J16 reports list endpoint works");
+
   console.log(failures === 0 ? "\nALL E2E CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
   process.exit(failures === 0 ? 0 : 1);
 }
