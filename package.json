@@ -1,0 +1,40 @@
+{
+  "name": "fingerslice",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "db:push": "prisma db push",
+    "db:reset": "node -e \"const db=require('better-sqlite3')('prisma/dev.db'); db.exec('DELETE FROM Visit; DELETE FROM AmbiguousCase; DELETE FROM Device;'); console.log('reset')\"",
+    "test:e2e": "node scripts/e2e-identify.mjs"
+  },
+  "dependencies": {
+    "@prisma/adapter-better-sqlite3": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "prisma": "^7.10.1",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "better-sqlite3@12.11.1": true,
+    "prisma@7.10.1": true,
+    "@prisma/client@7.10.1": true
+  },
+  "description": "Open-source device fingerprinting: weighted similarity matching, three-way threshold, drift tolerance.",
+  "license": "MIT"
+}

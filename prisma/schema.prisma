@@ -1,0 +1,83 @@
+// fingerslice — data model
+//
+// Design follows PRD/TRD Section 5: raw per-visit signal vectors (Visit) are
+// kept separate from the canonical per-device vector (Device), so old visits
+// can be re-scored when weights improve, and the ambiguous queue
+// (AmbiguousCase) accumulates labeled pairs for the future ML layer.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// Canonical per-device record. Signal columns are flattened (not one JSON
+/// blob) so the bucketing step can query cheap, high-stability signals
+/// (e.g. WebGL renderer string) directly.
+model Device {
+  id            String   @id @default(cuid())
+  webglVendor   String?
+  webglRenderer String?
+  webglParams   String?
+  audio         String?
+  canvas        String?
+  canvasNoise   Boolean  @default(false)
+  audioNoise    Boolean  @default(false)
+  fonts         String? // JSON array of detected font family names
+  hardwareConcurrency Int?
+  deviceMemory  Int?
+  platform      String?
+  screenWidth   Int?
+  screenHeight  Int?
+  screenDepth   Int?
+  pixelRatio    Float?
+  timezone      String?
+  languages     String?
+  touchPoints   Int?
+  ipHash        String? // salted SHA-256 of last-seen IP /24 subnet (penalty-only signal, Section 4)
+  uaFamilies    String   @default("[]")
+  /// Storage-based (cookie) ids ever linked to this device — Phase 0 bridge.
+  cookieIds     String   @default("[]")
+  privacyHardened Boolean @default(false)
+  firstSeen     DateTime @default(now())
+  lastSeen      DateTime @default(now())
+  visitCount    Int      @default(1)
+  visits        Visit[]
+}
+
+/// Raw per-visit signal vector + the heuristic's own decision, stored
+/// alongside the raw data (ML-readiness: never merge, never overwrite).
+model Visit {
+  id              String   @id @default(cuid())
+  deviceId        String?
+  device          Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  raw             String // complete raw signal vector as received (JSON)
+  ipHash          String? // salted SHA-256 of the /24 IPv4 subnet (proportionality, Section 8)
+  uaFamily        String?
+  uaFull          String?
+  bucketKey       String? // candidate bucket used (e.g. webgl renderer string)
+  score           Float? // best normalized similarity score
+  decision        String // matched | new | ambiguous
+  matchedDeviceId String?
+  candidates      String? // JSON [{deviceId, score}] — all scored candidates
+  breakdown       String? // JSON per-signal {weight, sim, contribution, skipped, reason} for the winning candidate
+  driftedSignals  String? // JSON array of signal names updated via drift tolerance
+  createdAt       DateTime @default(now())
+}
+
+/// The grey zone is a data asset (Section 5): resolving these cases is what
+/// produces labeled (visit A, visit B, same_device) training examples.
+model AmbiguousCase {
+  id              String    @id @default(cuid())
+  visitId         String // id of the Visit that triggered the case
+  raw             String // raw signal vector of the visit (JSON)
+  candidateScores String // JSON [{deviceId, score}]
+  status          String    @default("open") // open | merged | new_device
+  chosenDeviceId  String?
+  note            String?
+  resolvedAt      DateTime?
+  createdAt       DateTime  @default(now())
+}
