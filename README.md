@@ -1,5 +1,8 @@
 # fingerslice
 
+[![CI](https://github.com/harshvardhan9084/fingerslice/actions/workflows/ci.yml/badge.svg)](https://github.com/harshvardhan9084/fingerslice/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Open-source, self-hosted device fingerprinting — an inspectable take on fingerprint.com.
 Recognizes the same **physical device** across cleared storage, incognito mode, and browser
 switching, using **weighted similarity scoring** instead of one brittle hash.

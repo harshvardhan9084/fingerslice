@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: lint, build, e2e
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Generates the Prisma client (src/generated, gitignored) and creates
+      # prisma/dev.db — both required before typecheck/build.
+      - name: Prisma db push (generate client + create SQLite db)
+        run: npx prisma db push
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build (includes TypeScript check)
+        run: npm run build
+
+      - name: End-to-end pipeline checks
+        run: |
+          npm run start &
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:3000/api/stats > /dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/e2e-identify.mjs
