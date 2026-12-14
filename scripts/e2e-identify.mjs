@@ -11,7 +11,7 @@
  *   H. deletion path works; stats endpoints consistent
  */
 
-const BASE = "http://localhost:3000";
+const BASE = process.env.E2E_BASE ?? "http://localhost:3000";
 let failures = 0;
 
 function assert(cond, label, extra = "") {

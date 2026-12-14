@@ -8,10 +8,15 @@
  */
 
 import { NextResponse } from "next/server";
+import { connection } from "next/server";
 import { db } from "@/lib/db";
 
 
 export async function GET() {
+  // Opt out of static prerendering (cacheComponents mode): metrics are live,
+  // and next build would otherwise freeze the empty-DB snapshot as zeros.
+  await connection();
+
   const [totalDevices, totalVisits, decisions, openAmbiguous] = await Promise.all([
     db.device.count(),
     db.visit.count(),
