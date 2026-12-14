@@ -95,6 +95,9 @@ Environment: set `FINGERSLICE_IP_SALT` in production to a stable random value (I
 
 - IPs are never stored — only a salted SHA-256 of the /24 (/48 for IPv6) subnet.
 - Raw vectors and the heuristic's own decision are stored per visit (auditability).
+- **Retention is enforced, not aspirational**: visits, ambiguous cases, and devices older
+  than `FINGERSLICE_RETENTION_DAYS` (default 396 ≈ 13 months) are pruned by an hourly lazy
+  sweep on traffic and by `npm run prune`.
 - Deletion endpoint removes a device and all its visits.
 - Timezone/IP are penalty-only; WebRTC local-IP enumeration is deliberately NOT collected.
 - Fingerprint IDs are probabilistic hints, not identity assertions — keep login identity as
@@ -102,11 +105,16 @@ Environment: set `FINGERSLICE_IP_SALT` in production to a stable random value (I
 
 ## Testing
 
-An end-to-end behavioral suite drives the real pipeline (`node scripts/e2e-identify.mjs`
-against a running dev server — the copy in this repo's `scripts/` is at
-`scripts/e2e-identify.mjs`): same-device re-identification, cookie vs signal-only matching,
-cross-browser conditional scoring, drift absorption, grey-zone queuing + resolution, timezone
-penalty, noise flags, deletion, and malformed-input handling. 31 assertions.
+**Unit tests** (`npm run test:unit`, 39 assertions, `node:test` + tsx, no browser needed):
+per-signal similarity functions (partial credit, conditional skips, Jaccard fonts, penalty
+multipliers, score normalization), the untrusted-vector normalizer (type coercion, length
+caps, unknown-key dropping), the UA family parser, and the salted IP-subnet hashing rules.
+
+**End-to-end behavioral suite** (`npm run build && npm run start`, then `npm run test:e2e`):
+drives the real `/api/identify` pipeline with 31 assertions — same-device re-identification,
+cookie vs signal-only matching, cross-browser conditional scoring, drift absorption,
+grey-zone queuing + resolution, timezone penalty, noise flags, deletion, and malformed-input
+handling.
 
 ## What's next (per the PRD roadmap)
 
@@ -124,9 +132,17 @@ prisma/schema.prisma          Device (canonical) / Visit (raw) / AmbiguousCase (
 src/lib/matching/weights.ts   the tunable table: weights, penalties, thresholds, bucketing
 src/lib/matching/similarity.ts per-signal similarity functions
 src/lib/matching/pipeline.ts  bucketing + scoring + threshold + drift persistence
+src/lib/retention.ts          data-retention enforcement (TRD §8): hourly sweep + prune CLI
 src/sdk/                      browser collectors (canvas, webgl, audio, fonts, environment)
 src/app/api/                  route handlers (identify, devices, visits, ambiguous, stats)
 src/app/                      landing + live demo; /dashboard operator UI
+scripts/e2e-identify.mjs      31-assertion behavioral suite against the real pipeline
+scripts/prune-retention.ts    standalone retention sweep (npm run prune)
 ```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the commands table, and the six-step
+recipe for adding a signal. Security/privacy issues go to [SECURITY.md](SECURITY.md).
 
 License: MIT.

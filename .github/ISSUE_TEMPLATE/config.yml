@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: PRD/TRD questions
+    url: https://github.com/harshvardhan9084/fingerslice/discussions
+    about: Design questions about weights, thresholds, or the roadmap
