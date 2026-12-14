@@ -18,6 +18,12 @@ export function parseUserAgent(ua: string | null | undefined): UaInfo {
   const full = ua ?? "";
   const s = full;
 
+  // Headless markers are automation regardless of the rendering family
+  // (TRD Section 7: bots are "flagged and routed separately", not scored).
+  if (/HeadlessChrome|HeadlessEdge/i.test(s)) {
+    return { family: "Bot/Tool", major: null, full };
+  }
+
   // Order matters: Edge/Opera/Brave/Android report Chrome; iOS browsers report Safari.
   const patterns: Array<[string, RegExp]> = [
     ["Edge", /Edg(?:e|A|iOS)?\/([\d.]+)/],
