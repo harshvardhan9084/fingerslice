@@ -24,13 +24,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Generates the Prisma client (src/generated, gitignored) and creates
-      # prisma/dev.db — both required before typecheck/build.
-      - name: Prisma db push (generate client + create SQLite db)
+      # Creates prisma/dev.db from the schema (no-op if already in sync).
+      - name: Prisma db push (create SQLite db)
         run: npx prisma db push
+
+      # Generates the Prisma client into src/generated (gitignored) —
+      # required before typecheck/build. db push alone does NOT generate
+      # it in Prisma 7.
+      - name: Prisma generate (client into src/generated)
+        run: npx prisma generate
 
       - name: Lint
         run: npm run lint
+
+      - name: Unit tests
+        run: npm run test:unit
 
       - name: Build (includes TypeScript check)
         run: npm run build
