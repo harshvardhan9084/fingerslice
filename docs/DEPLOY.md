@@ -47,6 +47,13 @@ Ways to look at it, in order of effort:
 Because it is one file, **backup = copy the file**, and **wipe = `npm run db:reset`**
 (or delete the file; the Docker container recreates the schema on next boot).
 
+One thing this file is **not**: a database on someone else's internet service. Nothing is
+sent to any external database, analytics vendor, or cloud copy — the only place visitor
+data exists is this file on the server **you** deploy and own. Old visits don't stay
+forever either: the retention sweep prunes visits, cases and devices older than
+`FINGERSLICE_RETENTION_DAYS` (default 396 days ≈ 13 months) every hour, and any device can
+be deleted on request (`DELETE /api/devices/<id>` or the dashboard's Delete button).
+
 ---
 
 ## Path A — your laptop + a tunnel (5 minutes, no accounts)
@@ -94,6 +101,25 @@ Platform variants (same image, same volume idea):
 | Fly.io | `fly launch` (or `fly deploy`), add a volume mounted at `/data`, set `FINGERSLICE_IP_SALT` secret |
 | Railway / Render | Dockerfile deploy + persistent disk mounted at `/data`, set the salt env var |
 
+**AWS, three ways (cheapest first):**
+
+- **Lightsail — the sweet spot.** It is a small fixed-price VPS with less ceremony than EC2:
+  create an instance (Ubuntu, or the preinstalled Docker blueprint, 1 GB+ RAM is enough),
+  open TCP ports 80/443 (or 3000 for a quick test) in its firewall tab, then SSH in and run
+  the exact same `git clone … && docker compose up -d --build` as any VPS. Snapshots give
+  you disk backups of the whole instance, SQLite file included.
+- **EC2 — same recipe, more knobs.** Launch a `t3.small` (or `t2.small`) with Ubuntu 24.04,
+  install Docker + Compose (`apt install docker.io docker-compose-v2`), allow ports 80/443
+  in the Security Group, clone, `docker compose up -d --build`. The EBS root volume persists
+  the data directory, so the SQLite file survives stop/start cycles. Attach an Elastic IP if
+  you want the address to be stable.
+- **ECS/Fargate — only if you must.** Fargate tasks have no persistent local disk, so the
+  SQLite file would need an EFS volume mounted into the task — extra moving parts the
+  single-file design was meant to avoid. On AWS, prefer Lightsail/EC2.
+
+All three need the same two things as every other host: a stable `FINGERSLICE_IP_SALT` and
+HTTPS in front (Caddy, or an Application Load Balancer / CloudFront for TLS termination).
+
 ## Path C — serverless (Vercel & friends): not yet
 
 Serverless platforms have an **ephemeral filesystem** — a SQLite file written by one
@@ -112,6 +138,7 @@ vectors per visit precisely so this migration stays mechanical.
 | `FINGERSLICE_DB_PATH` | Location of the SQLite file. Absolute or relative to the project root. Read by the app, `prisma db push`, and `npm run db:reset` | `<project>/prisma/dev.db` |
 | `FINGERSLICE_IP_SALT` | Salt for the hashed IP-subnet penalty signal. **Set a stable random value in production** (e.g. `openssl rand -hex 32`); changing it invalidates existing IP hashes | (dev fallback) |
 | `FINGERSLICE_RETENTION_DAYS` | Retention window for visits/cases/devices (TRD §8); clamped to 30–3650 | `396` (≈ 13 months) |
+| `FINGERSLICE_CORS_ORIGINS` | Origins allowed to POST to `/api/identify` from a drop-in embed on another site. `*` (default) is fine for a public demo; set your site's origin(s) in production | `*` |
 
 ## Updating a deployment
 

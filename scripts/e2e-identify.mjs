@@ -9,6 +9,8 @@
  *   F. same GPU bucket, audio+fonts disagree -> ambiguous case + resolvable
  *   G. different GPU/audio/hardware -> new device
  *   H. deletion path works; stats endpoints consistent
+ *   I–J. accuracy loop (Methods 2 + 4) + labeled-pair export
+ *   K. embed mode — /fingerslice.js bundle + cross-origin CORS
  */
 
 const BASE = process.env.E2E_BASE ?? "http://localhost:3000";
@@ -359,6 +361,48 @@ async function main() {
   assert(panelPage.status === 200, "J15 /panel page renders");
   const reportsList = await fetch(`${BASE}/api/panel/reports`).then((r) => r.json());
   assert(reportsList.reports?.length >= 2, "J16 reports list endpoint works");
+
+  // K. embed mode — the drop-in browser bundle served to other-origin sites
+  console.log("\nK. embed mode — bundle + CORS");
+
+  const bundleRes = await fetch(`${BASE}/fingerslice.js`);
+  const bundleText = await bundleRes.text();
+  assert(
+    bundleRes.status === 200 && bundleText.length > 1000 && bundleText.includes("identify"),
+    "K1 /fingerslice.js bundle served",
+    `${bundleRes.status}, ${bundleText.length} bytes`,
+  );
+
+  const preflight = await fetch(`${BASE}/api/identify`, {
+    method: "OPTIONS",
+    headers: { Origin: "https://partner-site.example", "Access-Control-Request-Method": "POST" },
+  });
+  assert(preflight.status === 204, "K2 CORS preflight answered 204", String(preflight.status));
+  assert(
+    preflight.headers.get("access-control-allow-origin") === "*",
+    "K3 preflight allows any origin by default",
+    String(preflight.headers.get("access-control-allow-origin")),
+  );
+
+  const embedPost = await fetch(`${BASE}/api/identify`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "https://partner-site.example",
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    },
+    body: JSON.stringify({ vector: makeVector() }),
+  });
+  assert(
+    embedPost.headers.get("access-control-allow-origin") === "*",
+    "K4 cross-origin POST carries the CORS header",
+  );
+  const embedJson = await embedPost.json();
+  assert(
+    ["matched", "new", "ambiguous"].includes(embedJson.decision),
+    "K5 embed POST returns a valid decision",
+    embedJson.decision,
+  );
 
   console.log(failures === 0 ? "\nALL E2E CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
   process.exit(failures === 0 ? 0 : 1);

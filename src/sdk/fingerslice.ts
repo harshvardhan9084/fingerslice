@@ -102,16 +102,45 @@ export interface IdentifyResponse extends IdentifyOutcome {
   cookieId: string | null;
 }
 
-export async function identify(toggles: DemoToggles = {}): Promise<{
+export interface IdentifyOptions extends DemoToggles {
+  /**
+   * Base URL of the fingerslice server (default: same origin). A drop-in
+   * embed on another site usually sets it once via the script tag instead:
+   * `<script src="https://fs.example.com/fingerslice.js" data-endpoint="https://fs.example.com">`
+   */
+  endpoint?: string;
+}
+
+/**
+ * data-endpoint captured when the browser bundle evaluates (document.currentScript
+ * is only valid at IIFE evaluation time; null on the server or in module use).
+ */
+const SCRIPT_ENDPOINT: string | null =
+  typeof document !== "undefined" && document.currentScript instanceof HTMLScriptElement
+    ? (document.currentScript.dataset.endpoint ?? null)
+    : null;
+
+function resolveUrl(endpoint?: string): string {
+  const base = (endpoint ?? SCRIPT_ENDPOINT ?? "").replace(/\/+$/, "");
+  return base + "/api/identify";
+}
+
+export async function identify({ endpoint, ...toggles }: IdentifyOptions = {}): Promise<{
   vector: SignalVector;
   result: IdentifyResponse;
 }> {
   const vector = applyToggles(await collectSignals(), toggles);
-  const res = await fetch("/api/identify", {
+  const url = resolveUrl(endpoint);
+  // Cross-origin embeds run cookie-free: fetch omits credentials, so the
+  // server's Phase 0 cookie is never read or written — the decision is
+  // driven by signals alone (which is the point of the project).
+  const crossOrigin =
+    typeof location !== "undefined" && new URL(url, location.href).origin !== location.origin;
+  const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ vector, ignoreCookie: Boolean(toggles.ignoreCookie) }),
-    credentials: "same-origin",
+    credentials: crossOrigin ? "omit" : "same-origin",
   });
   if (!res.ok) {
     throw new Error(`identify failed: HTTP ${res.status}`);

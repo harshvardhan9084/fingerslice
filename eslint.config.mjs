@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated, not source: the browser bundle is built from src/sdk by
+    // `npm run build:sdk` (CI verifies freshness) — linting its esbuild
+    // helpers only produces noise.
+    "public/fingerslice.js",
   ]),
 ]);
 

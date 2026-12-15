@@ -8,6 +8,7 @@
     "lint": "eslint",
     "db:push": "prisma db push",
     "setup": "prisma db push && prisma generate",
+    "build:sdk": "esbuild src/sdk/fingerslice.ts --bundle --format=iife --global-name=fingerslice --target=es2018 --outfile=public/fingerslice.js",
     "demo": "node scripts/demo-traffic.mjs",
     "db:reset": "node -e \"const p=process.env.FINGERSLICE_DB_PATH||'prisma/dev.db'; const db=require('better-sqlite3')(p); db.exec('DELETE FROM Visit; DELETE FROM AmbiguousCase; DELETE FROM Device; DELETE FROM UserLink; DELETE FROM PanelReport;'); console.log('reset', p)\"",
     "test:unit": "node --import tsx --test src/lib/matching/similarity.test.ts src/lib/normalize-vector.test.ts src/lib/ua.test.ts src/lib/request-context.test.ts src/lib/accuracy.test.ts",
@@ -29,6 +30,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "^0.25.12",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "prisma": "^7.10.1",
@@ -38,6 +40,7 @@
   },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,
+    "esbuild@0.25.12": true,
     "better-sqlite3@12.11.1": true,
     "prisma@7.10.1": true,
     "@prisma/client@7.10.1": true

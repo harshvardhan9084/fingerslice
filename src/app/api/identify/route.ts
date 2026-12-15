@@ -18,6 +18,39 @@ import { identify } from "@/lib/matching/pipeline";
 const COOKIE_NAME = "fs_vid";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 
+/**
+ * CORS for the drop-in embed: other-origin sites POST here when running
+ * fingerslice as the identification service for their own site (the browser
+ * bundle, /fingerslice.js). Default is open ("*") so the embed works out of
+ * the box; lock it down in production with e.g.
+ * FINGERSLICE_CORS_ORIGINS="https://yoursite.com,https://other.com".
+ */
+const corsOrigins = (process.env.FINGERSLICE_CORS_ORIGINS ?? "*")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+function corsHeaders(req: NextRequest): Record<string, string> {
+  const origin = req.headers.get("origin");
+  if (!origin) return {};
+  const allow = corsOrigins.includes("*")
+    ? "*"
+    : corsOrigins.includes(origin)
+      ? origin
+      : null;
+  if (!allow) return { Vary: "Origin" };
+  return {
+    "Access-Control-Allow-Origin": allow,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    ...(allow === "*" ? {} : { Vary: "Origin" }),
+  };
+}
+
+export async function OPTIONS(req: NextRequest) {
+  return new NextResponse(null, { status: 204, headers: corsHeaders(req) });
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json().catch(() => null)) as {
@@ -25,7 +58,10 @@ export async function POST(req: NextRequest) {
       ignoreCookie?: boolean;
     } | null;
     if (!body) {
-      return NextResponse.json({ error: "invalid JSON body" }, { status: 400 });
+      return NextResponse.json({ error: "invalid JSON body" }, {
+        status: 400,
+        headers: corsHeaders(req),
+      });
     }
 
     const vector = normalizeSignalVector(body.vector);
@@ -55,6 +91,9 @@ export async function POST(req: NextRequest) {
       hardened: Boolean(vector.canvas?.noise || vector.audio?.noise),
       cookieId,
     });
+    for (const [key, value] of Object.entries(corsHeaders(req))) {
+      res.headers.set(key, value);
+    }
     if (isNewCookie) {
       res.cookies.set(COOKIE_NAME, cookieId ?? "", {
         httpOnly: true,
@@ -66,6 +105,9 @@ export async function POST(req: NextRequest) {
     return res;
   } catch (err) {
     console.error("[identify]", err);
-    return NextResponse.json({ error: "identify pipeline failed" }, { status: 500 });
+    return NextResponse.json({ error: "identify pipeline failed" }, {
+      status: 500,
+      headers: corsHeaders(req),
+    });
   }
 }

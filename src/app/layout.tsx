@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "fingerslice — open-source device fingerprinting",
   description:
-    "Self-hosted, device-level visitor identification: weighted similarity scoring, three-way threshold, drift tolerance. An open-source take on fingerprint.com.",
+    "Self-hosted, device-level visitor identification: weighted similarity scoring, three-way threshold, drift tolerance. Open source and inspectable end to end.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

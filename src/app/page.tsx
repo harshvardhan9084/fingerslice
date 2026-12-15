@@ -59,13 +59,14 @@ export default function Home() {
           Recognize the <span className="text-emerald-400">device</span>, not the cookie.
         </h1>
         <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-relaxed text-slate-400">
-          An open-source, self-hosted take on fingerprint.com: device-level identification that
-          survives cleared storage, incognito mode, and browser switching — built with weighted
-          similarity scoring, a three-way threshold, and drift tolerance, not one brittle hash.
+          Open-source, self-hosted device identification that survives cleared storage,
+          incognito mode, and browser switching — built with weighted similarity scoring, a
+          three-way threshold, and drift tolerance, not one brittle hash. Every decision is
+          inspectable, and every visit feeds a labeled dataset.
         </p>
         <p className="mt-3 text-sm text-slate-500">
-          Target: ~85% correct re-identification over a rolling 30-day window (see PRD, Section 1
-          for why not 99.5%).
+          The weighted-similarity heuristic targets ≥ 85% correct re-identification (TRD Section
+          9); the labeled pairs it accumulates are what train the ML layer toward ~99%.
         </p>
       </section>
 

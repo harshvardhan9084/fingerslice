@@ -3,7 +3,7 @@
 [![CI](https://github.com/harshvardhan9084/fingerslice/actions/workflows/ci.yml/badge.svg)](https://github.com/harshvardhan9084/fingerslice/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Open-source, self-hosted device fingerprinting — an inspectable take on fingerprint.com.
+Open-source, self-hosted device fingerprinting — inspectable end to end.
 Recognizes the same **physical device** across cleared storage, incognito mode, and browser
 switching, using **weighted similarity scoring** instead of one brittle hash.
 
@@ -136,6 +136,29 @@ file and wipe = delete it. Three ways to put it where volunteers can reach it:
 Full walkthrough (HTTPS, backups, env vars, updating, where the data lives):
 **[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
+## Use it on your existing site (drop-in embed)
+
+The browser SDK ships as a single file served from your deployment — add it to any site,
+any stack, the way you would add any analytics snippet:
+
+```html
+<script src="https://your-fingerslice-host/fingerslice.js"
+        data-endpoint="https://your-fingerslice-host"></script>
+<script>
+  window.fingerslice.identify().then(({ result }) => {
+    console.log(result.decision, result.score, result.deviceId);
+  });
+</script>
+```
+
+- Cross-origin embeds run **cookie-free**: the fetch omits credentials, so the decision is
+  driven by signals alone — no third-party cookie is read or written.
+- CORS is open by default so the embed works out of the box; restrict it in production with
+  `FINGERSLICE_CORS_ORIGINS="https://yoursite.com"`.
+- After changing anything under `src/sdk/`, regenerate the bundle with `npm run build:sdk`
+  (CI verifies the committed bundle is fresh).
+- Full guide: **[docs/INTEGRATION.md](docs/INTEGRATION.md)**.
+
 ## Running it (details)
 
 ```bash
@@ -178,7 +201,17 @@ Environment:
 
 ## Measuring accuracy (TRD Section 9)
 
-There is no ground truth for anonymous traffic, so the system builds it:
+There is no ground truth for anonymous traffic, so the system builds it. Two accuracy
+levels sit on top of that loop:
+
+- **≥ 85% with the heuristic alone** — the weighted-similarity math described above is
+  what the three methods below measure; ≥ 85% correct re-identification over a rolling
+  30-day window is the TRD target for it.
+- **~99% is what the ML layer is for** — every visit already stores its raw unmerged
+  vector, and every login link, panel report and ambiguous resolution becomes a labeled
+  `(vectorA, vectorB, sameDevice)` pair (`/api/export/pairs`). A model trained on that
+  dataset is the path from 85 to ~99; the heuristic is the engine that manufactures the
+  training data.
 
 - **Method 4 — volunteer panel (primary today).** Share the `/panel` page: a volunteer opens
   it under a scenario (normal, incognito, second browser, cleared storage) and declares which
@@ -244,11 +277,13 @@ src/sdk/                      browser collectors (canvas, webgl, audio, fonts, e
 src/app/api/                  route handlers (identify, devices, visits, ambiguous, stats,
                               link, accuracy, panel, export)
 src/app/                      landing + live demo; /dashboard operator UI; /panel volunteers
-scripts/e2e-identify.mjs      behavioral suite against the real pipeline (sections A–J)
+scripts/e2e-identify.mjs      behavioral suite against the real pipeline (sections A–K)
 scripts/demo-traffic.mjs      seeds a realistic multi-device story through the pipeline (npm run demo)
 scripts/prune-retention.ts    standalone retention sweep (npm run prune)
+public/fingerslice.js         the drop-in browser bundle for existing sites (npm run build:sdk)
 Dockerfile + docker-compose.yml  production image; data volume at /data (see DEPLOY.md)
-docs/DEPLOY.md                deploy paths (tunnel / Docker VPS / serverless notes) + where the data lives
+docs/DEPLOY.md                deploy paths (tunnel / Docker / AWS / serverless notes) + where the data lives
+docs/INTEGRATION.md           add fingerslice to an existing site with one script tag
 docs/VOLUNTEER-TESTING.md     the volunteer testing playbook (recruit → run → read results)
 docs/PRIVACY.md               data-handling stance (what is stored, what is never stored)
 docs/screenshots/             UI screenshots used in this README
