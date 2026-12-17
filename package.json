@@ -43,7 +43,8 @@
     "esbuild@0.25.12": true,
     "better-sqlite3@12.11.1": true,
     "prisma@7.10.1": true,
-    "@prisma/client@7.10.1": true
+    "@prisma/client@7.10.1": true,
+    "esbuild@0.28.2": true
   },
   "description": "Open-source device fingerprinting: weighted similarity matching, three-way threshold, drift tolerance.",
   "license": "MIT"

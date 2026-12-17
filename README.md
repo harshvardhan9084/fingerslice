@@ -12,7 +12,8 @@ Built to the architecture specified in the companion PRD/TRD: this repo implemen
 threshold), the **Phase 5 measurement loop** (login-correlated validation + the volunteer
 device panel with a live accuracy endpoint), and the **Phase 7 data asset** (raw vectors plus
 labeled-pair export) that makes the system ML-ready without a rewrite. Phase 4 (TLS/JA3) is an
-explicit, documented deferral.
+explicit, documented deferral. **[docs/PRD-TRD-TRACEABILITY.md](docs/PRD-TRD-TRACEABILITY.md)**
+maps every requirement of that spec to the code, tests and endpoints that satisfy it.
 
 ## How it works
 
@@ -286,6 +287,7 @@ docs/DEPLOY.md                deploy paths (tunnel / Docker / AWS / serverless n
 docs/INTEGRATION.md           add fingerslice to an existing site with one script tag
 docs/VOLUNTEER-TESTING.md     the volunteer testing playbook (recruit → run → read results)
 docs/PRIVACY.md               data-handling stance (what is stored, what is never stored)
+docs/PRD-TRD-TRACEABILITY.md  requirement-by-requirement audit against the companion spec
 docs/screenshots/             UI screenshots used in this README
 ```
 

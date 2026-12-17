@@ -68,6 +68,40 @@ and boolean labels — no IPs, no names. Anyone re-deploying fingerslice
 should treat the export as containing personal data under the frameworks
 above and gate access accordingly.
 
+## Known limitations (Section 2, by design)
+
+- **Shared computers.** A family or office machine used under multiple OS
+  accounts may or may not split into separate device records, depending on
+  which signals differ between accounts (fonts, screen, sometimes canvas).
+  The system does not try to split them — without login data there is no
+  reliable way to. Report this caveat alongside any unique-device count.
+- **A fingerprint-derived id is a probabilistic hint, not identity.** Where a
+  real login exists, the logged-in user id is ground truth and wins; the
+  fingerprint only covers the anonymous portion of traffic.
+
+## Scoped-out threats (Section 7 — the system fails predictably, not silently)
+
+- **Tor and aggressive anti-fingerprinting browsers** randomize the very
+  signals the matcher weights. fingerslice detects the noise pattern
+  (double-rendered canvas/audio disagree) and marks the device
+  `privacyHardened`, excluding those signals from scoring — it does not
+  pretend to identify such browsers.
+- **Spoofing extensions, headless browsers, bot farms** are out of scope for
+  v1. A visit whose rendering signals are missing or incoherent simply scores
+  low and lands as a new device; routing bots to a separate detection system
+  is a deliberate non-goal here.
+- **Device farms** (many genuine devices, one operator) are fundamentally
+  invisible to device-level fingerprinting; that requires behavioral and
+  velocity signals, which are a different system.
+
+## Signal maintenance (Section 12)
+
+Browser vendors keep reducing fingerprintable entropy (UA reduction, private
+mode hardening). Re-check signal availability quarterly: collectors in
+`src/sdk/` return `null` when an API disappears, the scorer skips
+unavailable signals, and Method 3's ambiguous rate on `/api/stats` is the
+early-warning metric if a vendor change degrades matching.
+
 ## Consent framing
 
 Fingerprinting generally requires the same consent treatment as cookies
